@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WindCARE Surveillance</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/plotly.js@2.35.2/dist/plotly-locale-fr.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="13" r="2.2"/>
+        <path d="M16 13 L16 2.5 M16 13 L25.5 18.5 M16 13 L6.5 18.5" />
+        <path d="M16 15.5 L15 30 M16 15.5 L17 30" class="mast"/>
+      </svg>
+      <div>
+        <div class="brand-name">WindCARE</div>
+        <div class="brand-sub">Détection précoce de pannes &middot; SCADA éolien</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="monitor" role="tab">Surveillance</button>
+      <button class="tab" data-tab="import" role="tab">Importer</button>
+      <button class="tab" data-tab="results" role="tab">Résultats CARE</button>
+      <button class="tab" data-tab="about" role="tab">Méthode</button>
+    </nav>
+    <div class="top-actions">
+      <label class="select-wrap">
+        <span>Modèle</span>
+        <select id="model"></select>
+      </label>
+      <button class="icon-btn" id="theme" title="Basculer clair / sombre" aria-label="Basculer le thème">
+        <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============================================================ SURVEILLANCE -->
+    <section id="tab-monitor" class="tab-panel active">
+      <aside class="sidebar">
+        <div class="filters">
+          <div class="chips" id="farm-chips">
+            <button class="chip active" data-farm="">Tous</button>
+            <button class="chip" data-farm="A">Parc A</button>
+            <button class="chip" data-farm="B">Parc B</button>
+            <button class="chip" data-farm="C">Parc C</button>
+          </div>
+          <div class="chips" id="label-chips">
+            <button class="chip active" data-label="">Tout</button>
+            <button class="chip" data-label="anomaly">Pannes</button>
+            <button class="chip" data-label="normal">Normaux</button>
+          </div>
+          <input id="search" type="search" placeholder="Rechercher (n°, turbine, description)">
+        </div>
+        <div class="list-head"><span id="count">&nbsp;</span><span class="legend-mini">
+          <i class="dot ok"></i>détectée <i class="dot miss"></i>manquée <i class="dot fa"></i>fausse alerte</span></div>
+        <ul id="events" class="events"></ul>
+      </aside>
+
+      <div class="content">
+        <div id="empty" class="empty">
+          <p class="eyebrow">95 historiques de turbines</p>
+          <h1>Choisissez un événement à gauche.</h1>
+          <p>Chaque historique contient environ un an d'apprentissage puis une période surveillée. La frise montre
+            l'écart au comportement normal appris, la criticité cumulée et l'alerte, avec la panne du journal de
+            maintenance en regard.</p>
+        </div>
+
+        <div id="detail" hidden>
+          <div class="event-head">
+            <div>
+              <p class="eyebrow" id="ev-eyebrow"></p>
+              <h1 id="ev-title"></h1>
+              <p class="desc" id="ev-desc"></p>
+            </div>
+            <div class="head-actions">
+              <button class="btn primary" id="replay"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>Rejouer l'historique</button>
+              <a class="btn" id="pdf" href="#"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>Rapport PDF</a>
+            </div>
+          </div>
+
+          <div class="verdict" id="verdict"></div>
+
+          <div class="tiles">
+            <div class="tile"><span class="tile-label">Avance d'alerte</span><span class="tile-value" id="t-lead">–</span><span class="tile-note" id="t-lead-note"></span></div>
+            <div class="tile"><span class="tile-label">Criticité maximale</span><span class="tile-value" id="t-crit">–</span><span class="tile-note">alerte à 72 (12 h)</span></div>
+            <div class="tile"><span class="tile-label">Seuil du score</span><span class="tile-value" id="t-thr">–</span><span class="tile-note" id="t-thr-note"></span></div>
+            <div class="tile"><span class="tile-label">Période surveillée</span><span class="tile-value" id="t-days">–</span><span class="tile-note" id="t-days-note"></span></div>
+          </div>
+
+          <div class="card chart-card">
+            <div class="card-head">
+              <h2>Frise de surveillance</h2>
+              <div class="replay-status" id="replay-status" hidden>
+                <span class="live-dot"></span><span id="replay-text">Rejeu en cours</span>
+                <div class="progress"><div id="replay-bar"></div></div>
+                <button class="link" id="replay-stop">Arrêter</button>
+              </div>
+            </div>
+            <div class="alert-banner" id="alert-banner" hidden></div>
+            <div id="timeline" class="plot"></div>
+            <p class="caption">Haut : score d'anomalie (écart au comportement normal) et seuil fixé sur la fin de
+              l'apprentissage. Bas : criticité cumulée, +1 par pas anormal et −1 sinon ; l'alerte part à 72, soit 12 h
+              d'anomalie nette. Bande grise : fenêtre de l'événement (journal), trait noir : panne.</p>
+          </div>
+
+          <div class="grid2">
+            <div class="card">
+              <div class="card-head"><h2>Capteurs responsables</h2><span class="muted" id="sensors-note"></span></div>
+              <div id="sensors" class="plot plot-sm"></div>
+              <div id="subsystems" class="subsystems"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h2>Écart des 3 premiers capteurs</h2><span class="muted">en écarts-types</span></div>
+              <div id="series" class="plot plot-sm"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ IMPORT -->
+    <section id="tab-import" class="tab-panel">
+      <div class="results">
+        <p class="eyebrow">Parcours ingénieur de maintenance</p>
+        <h1>Analyser les mesures d'une turbine</h1>
+        <p class="lead">Déposez un export SCADA au format CARE : séparateur <code>;</code>, colonnes <code>time_stamp</code>,
+          <code>status_type_id</code> et capteurs en moyenne 10 min (suffixe <code>_avg</code> facultatif). Le modèle de
+          comportement normal appris pour cette turbine calcule l'écart dans le temps, la criticité et l'alerte. Mettez
+          au moins deux jours d'historique en tête de fichier : ils servent à amorcer les moyennes glissantes.</p>
+        <form class="card import-form" id="imp-form">
+          <label class="field"><span>Turbine (modèle appris sur son historique)</span><select id="imp-event"></select></label>
+          <label class="field"><span>Fichier CSV</span><input type="file" id="imp-file" accept=".csv,text/csv" required></label>
+          <div class="import-actions">
+            <button class="btn primary" type="submit" id="imp-go"><svg viewBox="0 0 24 24"><path d="M7 5v14l11-7z"/></svg>Analyser</button>
+            <a class="btn" id="imp-sample" href="#"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>Fichier d'exemple</a>
+            <span class="muted" id="imp-status"></span>
+          </div>
+        </form>
+        <div id="imp-result" hidden>
+          <div class="verdict" id="imp-verdict"></div>
+          <div class="tiles">
+            <div class="tile"><span class="tile-label">Points analysés</span><span class="tile-value" id="imp-rows">–</span><span class="tile-note" id="imp-span"></span></div>
+            <div class="tile"><span class="tile-label">Première alerte</span><span class="tile-value" id="imp-alarm">–</span><span class="tile-note" id="imp-alarm-note"></span></div>
+            <div class="tile"><span class="tile-label">Criticité maximale</span><span class="tile-value" id="imp-crit">–</span><span class="tile-note">alerte à 72 (12 h)</span></div>
+            <div class="tile"><span class="tile-label">Seuil du score</span><span class="tile-value" id="imp-thr">–</span><span class="tile-note" id="imp-model"></span></div>
+          </div>
+          <div class="card chart-card">
+            <div class="card-head"><h2>Frise de l'import</h2></div>
+            <div id="imp-timeline" class="plot"></div>
+            <p class="caption">Bande grise en début de frise : amorçage des moyennes glissantes, aucune décision n'y est prise.</p>
+          </div>
+          <div class="card" id="imp-sensors-card" hidden>
+            <div class="card-head"><h2>Capteurs responsables à l'alerte</h2><span class="muted">24 h précédant l'alerte</span></div>
+            <div class="table-wrap"><table id="imp-sensors"></table></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ RESULTATS -->
+    <section id="tab-results" class="tab-panel">
+      <div class="results">
+        <p class="eyebrow">Évaluation par événement</p>
+        <h1>Score CARE des modèles de comportement normal</h1>
+        <p class="lead">CARE combine la <b>couverture</b> (F0,5 point par point sur les pannes), l'<b>exactitude</b> sur
+          les périodes normales (poids 2), la <b>fiabilité</b> (F0,5 par événement, alerte = criticité ≥ 72) et la
+          <b>précocité</b>. Les réglages de détection sont choisis sur la moitié <i>dev</i> des événements ; la moitié
+          <i>test</i> n'a servi à aucun choix.</p>
+        <div class="chips" id="split-chips">
+          <button class="chip active" data-split="test">Test (référence)</button>
+          <button class="chip" data-split="dev">Dev</button>
+          <button class="chip" data-split="all">Les 95 événements</button>
+        </div>
+        <div class="grid2 results-grid">
+          <div class="card"><div class="card-head"><h2>Score CARE</h2></div><div id="care-bars" class="plot plot-sm"></div></div>
+          <div class="card"><div class="card-head"><h2>Avance d'alerte des pannes détectées</h2><span class="muted">jours avant la panne</span></div><div id="lead-dots" class="plot plot-sm"></div></div>
+        </div>
+        <div class="card"><div class="card-head"><h2>Détail</h2></div><div class="table-wrap"><table id="results-table"></table></div></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ METHODE -->
+    <section id="tab-about" class="tab-panel">
+      <div class="results prose">
+        <p class="eyebrow">Méthode</p>
+        <h1>Apprendre le normal, surveiller l'écart</h1>
+        <ol class="steps">
+          <li><b>Données.</b> 95 historiques SCADA (10 min) de 36 turbines, 3 parcs : 44 précèdent une panne, 51 sont normaux.
+            Seules les moyennes (Avg) sont gardées : les Min / Max / Std contiennent des valeurs impossibles.</li>
+          <li><b>Apprentissage sur le normal.</b> Pour chaque historique, les modèles n'apprennent que sur les points en
+            production normale ou au ralenti (statuts 0 et 2). Les 20 % les plus récents servent de validation.</li>
+          <li><b>Comportement attendu.</b> Régression Ridge et LightGBM : températures des composants prédites à partir
+            du vent, de la puissance, des vitesses et de la température extérieure. Autoencodeur : reconstruction de
+            tous les capteurs. LSTM : températures prédites à partir des 4 dernières heures de contexte.</li>
+          <li><b>Écart.</b> Résidus standardisés, lissés pour faire ressortir les dérives lentes, agrégés en un score.</li>
+          <li><b>Alerte.</b> Seuil = quantile du score sur la validation ; la criticité cumulée évite d'alerter sur un pic isolé.</li>
+          <li><b>Diagnostic.</b> Part de l'écart expliquée par chaque capteur, regroupée par sous-système.</li>
+        </ol>
+        <p class="muted">Données : Gück, Roelofs, Faulstich (Fraunhofer IEE), <i>CARE to Compare</i>, Data 2024, 9, 138 —
+          Zenodo 10.5281/zenodo.10958774, version 6, licence CC BY-SA 4.0.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

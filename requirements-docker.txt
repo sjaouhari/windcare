@@ -1,0 +1,20 @@
+# Versions figees = environnement d'entrainement (les modeles joblib/torch sont rechargees telles quelles)
+numpy==2.4.2
+pandas==3.0.1
+pyarrow==23.0.1
+scipy==1.17.1
+scikit-learn==1.8.0
+lightgbm==4.7.0
+joblib==1.5.3
+PyYAML==6.0.3
+requests==2.32.5
+matplotlib==3.10.8
+fastapi==0.136.1
+starlette==1.0.0
+pydantic==2.12.5
+uvicorn==0.46.0
+sse-starlette==3.4.8
+python-multipart==0.0.32
+SQLAlchemy==2.0.46
+psycopg[binary]==3.3.4
+reportlab==5.1.0

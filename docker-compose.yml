@@ -1,0 +1,42 @@
+# docker compose up -d --build db api   -> base TimescaleDB + API/interface sur http://localhost:${WINDCARE_PORT:-8000}
+# docker compose run --rm loader         -> charge evenements, scores, alertes et mesures de demonstration
+# Pre-requis : data/ rempli localement (python -m windcare ingest / run / tune / evaluate).
+name: windcare
+
+services:
+  db:
+    image: timescale/timescaledb:2.32.0-pg16
+    environment:
+      POSTGRES_USER: windcare
+      POSTGRES_PASSWORD: windcare
+      POSTGRES_DB: windcare
+    ports: ["${WINDCARE_DB_PORT:-5433}:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U windcare -d windcare"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: .
+    image: windcare-api:1.0
+    environment:
+      DATABASE_URL: postgresql+psycopg://windcare:windcare@db:5432/windcare
+      WINDCARE_RUN: main
+    volumes: ["./data:/app/data"]
+    ports: ["${WINDCARE_PORT:-8000}:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  loader:
+    image: windcare-api:1.0
+    profiles: ["init"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://windcare:windcare@db:5432/windcare
+    volumes: ["./data:/app/data"]
+    command: ["python", "-m", "windcare", "load-db", "--run", "main"]
+    depends_on:
+      db: {condition: service_healthy}
+
+volumes:
+  pgdata:

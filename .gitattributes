@@ -1,0 +1,7 @@
+* text=auto
+*.pdf binary
+*.png binary
+*.parquet binary
+*.joblib binary
+*.zip binary
+*.db binary

@@ -1,0 +1,76 @@
+# Configuration globale du projet WindCARE
+# Tous les chemins sont relatifs a la racine du projet.
+
+data:
+  zip_path: data/raw/CARE_To_Compare.zip
+  interim_dir: data/interim          # parquet par evenement (moyennes uniquement)
+  processed_dir: data/processed      # scores, residus, modeles
+  normal_status: [0, 2]              # 0 = production normale, 2 = ralenti (README CARE)
+  sampling_minutes: 10
+
+preprocessing:
+  mode: domain                       # domain (utilise les descriptions) | blind (capteurs anonymes)
+  max_nan_fraction: 0.2              # capteur rejete si > 20 % de NaN sur l'entrainement
+  max_mode_fraction: 0.98            # capteur rejete si une valeur unique couvre > 98 % des points
+  corr_dedup_threshold: 0.995        # doublons quasi parfaits supprimes
+  max_features: 100                  # plafond (surtout utile pour le parc C, 238 capteurs)
+  max_targets: 20                    # cibles des modeles de regression (temperatures)
+  val_fraction: 0.2                  # fin de la periode d'entrainement = validation (separation temporelle)
+  ffill_limit: 6                     # trous de <= 1 h combles par report de la derniere valeur
+  rolling_windows: [6, 36]           # moyennes glissantes du contexte (1 h, 6 h) : inertie thermique
+  clip_value: 30.0
+
+detection:
+  residual_window: 36                # moyenne glissante causale des residus signes (6 h) : derives lentes
+  aggregation: max                   # rms | max | topk : agregation des capteurs en un score
+  topk: 3
+  smooth_window: 6                   # moyenne glissante causale du score (1 h)
+  threshold_quantile: 0.995          # seuil = quantile du score sur la validation
+  criticality_threshold: 72          # 72 pas de 10 min = 12 h d'anomalies cumulees (valeur des auteurs)
+
+evaluation:
+  ignore_status_farm_a_anomalies: true   # note des auteurs : statuts du parc A issus du journal de pannes
+  care_weights: {coverage: 1.0, accuracy: 2.0, reliability: 1.0, earliness: 1.0}
+  beta: 0.5
+
+models:
+  ridge:
+    alpha: 1.0
+  lgbm:
+    n_estimators: 150
+    learning_rate: 0.08
+    num_leaves: 31
+    min_child_samples: 50
+    subsample: 0.8
+    colsample_bytree: 0.8
+    max_train_rows: 30000
+    n_jobs: 3
+  autoencoder:
+    hidden: [64, 32]
+    code: 12
+    epochs: 40
+    batch_size: 512
+    lr: 0.001
+    noise: 0.05
+    patience: 5
+  lstm:
+    window: 24                       # 4 h d'historique du contexte
+    hidden: 48
+    epochs: 12
+    batch_size: 256
+    lr: 0.002
+    max_train_windows: 25000
+    patience: 3
+  ensemble:
+    members: [ridge, lgbm, autoencoder, lstm]
+
+tracking:                            # suivi des experiences MLflow (python -m windcare track / mlflow-ui)
+  enabled: true                      # enregistrement automatique apres run, tune, evaluate, ablation, figures
+  uri: data/mlflow/mlflow.db         # base SQLite locale, ou URI d'un serveur (http://...) ; MLFLOW_TRACKING_URI prioritaire
+  artifacts: data/mlflow/artifacts   # fichiers des runs (CSV, figures, configuration)
+  experiment: windcare               # experience MLflow "windcare-<run>"
+
+runtime:
+  seed: 42
+  torch_threads: 3
+  workers: 4                         # evenements traites en parallele
